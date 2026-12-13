@@ -1,0 +1,9 @@
+# PyInstaller
+build/
+dist/
+*.spec
+
+# Cache & venv
+__pycache__/
+.venv/
+venv/
