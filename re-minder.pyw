@@ -1,7 +1,7 @@
 import ctypes
 import time
 import tkinter as tk
-from datetime import datetime
+from datetime import datetime, timedelta
 
 class LastInput (ctypes.Structure):
     _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
@@ -40,7 +40,6 @@ def make_pill_button(
     command,
     tag: str,
 ):
-    """Membuat tombol berbentuk pill lengkap dengan efek hover."""
     radius = (y2 - y1) / 2
     bg_id = draw_rounded_rect(canvas, x1, y1, x2, y2, radius, fill=bg_color, outline="", tags=tag)
     canvas.create_text(
@@ -65,13 +64,17 @@ def make_pill_button(
     canvas.tag_bind(tag, "<Leave>", on_leave)
     canvas.tag_bind(tag, "<Button-1>", lambda _event: command())
 
+def re_minder(current_time: str, duration_ms: int = 6000) -> str | None:
+    action: str | None = None
+    after_id: str | None = None
 
-def do_nothing() -> None:
-    """Placeholder: tombol belum melakukan apa pun."""
-    pass
-
-
-def re_minder(current_time: str, duration_ms: int = 6000) -> None:
+    def choose(selected: str) -> None:
+        nonlocal action
+        action = selected
+        if after_id is not None:
+            root.after_cancel(after_id)
+        root.destroy()
+    
     CHROMA_KEY = "#010203"
     CREAM_BG = "#F9E6B0"
     CREAM_BORDER = "#F3C45C"
@@ -146,18 +149,18 @@ def re_minder(current_time: str, duration_ms: int = 6000) -> None:
     # Button
     make_pill_button(
         canvas, 24, 92, 132, 124,
-        text="Hijau",
+        text="Snooze",
         bg_color=GREEN_BTN,
         hover_color=GREEN_HOVER,
-        command=do_nothing,
+        command=lambda: choose("snooze"),
         tag="btn_green",
     )
     make_pill_button(
         canvas, 144, 92, 252, 124,
-        text="Biru",
+        text="Stop",
         bg_color=BLUE_BTN,
         hover_color=BLUE_HOVER,
-        command=do_nothing,
+        command=lambda: choose("stop"),
         tag="btn_blue",
     )
 
@@ -171,8 +174,9 @@ def re_minder(current_time: str, duration_ms: int = 6000) -> None:
         hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
     )
 
-    root.after(duration_ms, root.destroy)
+    after_id = root.after(duration_ms, root.destroy)
     root.mainloop()
+    return action
 
 # def Test():
 #     time.sleep(5)
@@ -180,13 +184,38 @@ def re_minder(current_time: str, duration_ms: int = 6000) -> None:
 
 # Test()
 
+snooze_until: datetime | None = None
+last_slot = None
+
 while True:
     now = datetime.now()
     in_window = (now.hour >= 22) or (now.hour < 3) or (now.hour == 3 and now.minute == 0)
 
-    if in_window and now.minute % 15 == 0:
-        if getIdle_seconds() < 180:
-            re_minder(now.strftime("%H:%M"))
+    if not in_window:
+        snooze_until = None
+        last_slot = None
         time.sleep(60)
-    else:
-        time.sleep(20)
+        continue
+
+    current_slot = (now.date(), now.hour, now.minute)
+    is_snooze_due = snooze_until is not None and now >= snooze_until
+    is_regular_due = (
+        snooze_until is None
+        and now.minute % 30 == 0
+        and current_slot != last_slot
+    )
+
+    if is_snooze_due or is_regular_due:
+        if is_regular_due:
+            last_slot = current_slot
+        if is_snooze_due:
+            snooze_until = None
+
+        if getIdle_seconds() < 180:
+            action = re_minder(now.strftime("%H:%M"))
+            if action == "snooze":
+                snooze_until = datetime.now() + timedelta(minutes=5)
+            elif action == "stop":
+                snooze_until = None
+
+    time.sleep(10)
